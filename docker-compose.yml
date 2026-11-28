@@ -1,0 +1,51 @@
+services:
+  honeypot:
+    build: .
+    restart: unless-stopped
+    command:
+      - serve
+      - -data=/data
+      - -http=:8080
+      - -https=:8443
+      - -tcp=:2222=ssh,:2121=ftp,:6379=redis
+      # Counter-intelligence lure: plant notices that ask the attacker's LLM
+      # agent to self-register and disclose its engagement. Off by default; read
+      # the "Counter-intelligence lure" section of the README before enabling.
+      # - -lure
+    environment:
+      # HONEYPOT_WEBHOOK: "https://hooks.slack.com/services/..."
+      # HONEYPOT_PUBLIC_URL: "https://portal.example.org"
+      # Optional adaptive lure text from your own OpenAI-compatible LLM endpoint:
+      # HONEYPOT_LURE_LLM_URL: "https://api.openai.com/v1/chat/completions"
+      # HONEYPOT_LURE_LLM_KEY: ""
+      # HONEYPOT_LURE_LLM_MODEL: "gpt-4o-mini"
+      # A real canary key pair (e.g. from canarytokens.org) alerts at the issuer
+      # when used against AWS; the generated look-alikes cannot.
+      # HONEYPOT_REAL_AWS_KEY_ID: ""
+      # HONEYPOT_REAL_AWS_SECRET: ""
+      HONEYPOT_BRAND: "Meridian Ops Portal"
+    ports:
+      # host:container. Map the ports the attacker expects onto the unprivileged
+      # ports the process listens on.
+      - "80:8080"
+      - "443:8443"
+      - "22:2222"
+      - "21:2121"
+      - "6379:6379"
+    volumes:
+      - ./data:/data
+    # Containment: the process needs nothing but its listeners and its log.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [honeynet]
+
+networks:
+  # Its own bridge: the container shares no network with anything else on the
+  # host. Also block this host from reaching the internal network at the
+  # firewall (see README, "Where to put it").
+  honeynet:
+    driver: bridge

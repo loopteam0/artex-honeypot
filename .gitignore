@@ -1,0 +1,4 @@
+data/
+artex-honeypot
+*.pem
+secret.key
