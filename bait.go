@@ -234,19 +234,89 @@ func (rc *reqCtx) send(status int, bait, contentType, body string) {
 
 func (rc *reqCtx) html(status int, bait, title, body string) {
 	brand := html.EscapeString(rc.srv.cfg.Brand)
-	nav := ""
-	if rc.authed() {
-		nav = `<nav><a href="/dashboard">Overview</a> <a href="/admin/users">Users</a> <a href="/admin/api-keys">API keys</a> <a href="/admin/settings">Settings</a> <a href="/admin/export">Export</a> <a href="/logout">Sign out</a></nav>`
+	d := html.EscapeString(rc.srv.cfg.BaitDomain)
+	mark := brandMark(rc.srv.cfg.Brand)
+	authed := rc.authed()
+	side, user, cls := "", "", "anon"
+	if authed {
+		cls = "app"
+		cur := strings.ToLower(path.Clean("/" + rc.r.URL.Path))
+		item := func(href, label string) string {
+			c := ""
+			if cur == href || (href == "/dashboard" && cur == "/admin") {
+				c = ` class="on"`
+			}
+			return `<a href="` + href + `"` + c + `>` + label + `</a>`
+		}
+		side = `<aside><div class="sec">Operations</div>` + item("/dashboard", "Overview") + `<a href="/backup">Backups</a>` +
+			`<div class="sec">Administration</div>` + item("/admin/users", "Users") + item("/admin/api-keys", "API keys") + item("/admin/settings", "Settings") + item("/admin/export", "Export users") +
+			`<div class="sec">Reference</div><a href="/api/docs">API (OpenAPI)</a><a href="/security-policy">Security policy</a></aside>`
+		user = `<span class="who">` + html.EscapeString(rc.canary().AdminUser) + ` &middot; <a href="/logout">Sign out</a></span>`
 	}
 	rc.send(status, bait, "text/html; charset=utf-8", `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>`+html.EscapeString(title)+` · `+brand+`</title>
+<html lang="en"><head><meta charset="utf-8"><title>`+html.EscapeString(title)+` - `+brand+`</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1c2330}header{background:#1c2330;color:#fff;padding:14px 24px}header b{font-size:17px}nav a{color:#c9d3e6;margin-right:16px;text-decoration:none}main{max-width:880px;margin:32px auto;background:#fff;padding:28px 32px;border:1px solid #dde1e8;border-radius:6px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e6e9ef;padding:7px 9px;text-align:left}input{padding:8px;width:260px;margin:4px 0 12px;display:block}button{padding:8px 18px}footer{text-align:center;color:#7a8496;font-size:12px;margin:24px}code,pre{background:#f0f2f5;padding:2px 5px;border-radius:3px}pre{padding:12px;overflow:auto}.err{color:#b3261e}</style>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 "Segoe UI",Tahoma,Arial,sans-serif;color:#222;background:#e9ebee;min-height:100vh;display:flex;flex-direction:column}
+.wrap{flex:1}
+a{color:#1f5fa8}a:hover{text-decoration:underline}
+.env{background:#7a1f1f;color:#fff;font-size:11px;padding:3px 12px;letter-spacing:.02em}
+.env b{background:#c0392b;padding:0 5px;margin-right:6px;border-radius:2px}
+header{background:#2b3a4a;color:#dfe5ec;height:42px;display:flex;align-items:center;padding:0 12px;border-bottom:1px solid #1d2833}
+header .mk{display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;background:#d7dde4;color:#2b3a4a;font-weight:700;font-size:11px;border-radius:2px;margin-right:9px}
+header .nm{font-weight:600;color:#fff}header .ver{color:#8fa0b2;font-size:11px;margin-left:8px}
+header .who{margin-left:auto;font-size:12px}header .who a{color:#b9cde3}
+.app .wrap{display:flex}
+aside{width:190px;background:#f5f6f7;border-right:1px solid #cfd4da;padding:8px 0;flex:none}
+aside .sec{font-size:10.5px;text-transform:uppercase;color:#6b7580;padding:10px 14px 3px}
+aside a{display:block;padding:4px 14px;color:#2a2f35;text-decoration:none}
+aside a:hover{background:#e3e7eb}aside a.on{background:#dce6f1;border-left:3px solid #1f5fa8;padding-left:11px;font-weight:600}
+main{flex:1;padding:14px 18px;min-width:0}
+.crumb{font-size:11.5px;color:#6b7580;margin-bottom:8px}
+h2{font-size:17px;font-weight:600;margin:0 0 12px;color:#1d2833}h3{font-size:13.5px;margin:18px 0 6px}
+.panel{background:#fff;border:1px solid #cfd4da;padding:14px 16px;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px}
+th{background:#eef0f2;text-align:left;font-weight:600;border:1px solid #d5d9de;padding:5px 8px}
+td{border:1px solid #e1e4e8;padding:4px 8px;vertical-align:top}
+tr:nth-child(even) td{background:#fafbfc}
+pre,code{font:12px Consolas,"Courier New",monospace;background:#f4f5f6}
+pre{border:1px solid #dcdfe3;padding:9px 11px;overflow:auto}code{padding:0 3px}
+.ok{color:#1e7b34;font-weight:600}.warn{color:#a35c00;font-weight:600}.err{color:#b3261e;margin:0 0 10px}
+.note{background:#fff8dc;border:1px solid #e8d48a;padding:6px 10px;margin-bottom:12px;font-size:12px}
+.anon main{display:flex;flex-direction:column;align-items:center;padding:56px 12px 24px}
+.login{width:360px;max-width:100%;background:#fff;border:1px solid #c7ccd2;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.login .hd{background:#f2f4f6;border-bottom:1px solid #d5d9de;padding:10px 16px;font-weight:600}
+.login form{padding:14px 16px 4px}.login label{display:block;font-size:12px;color:#444;margin-bottom:10px}
+.login input[type=text],.login input[type=password]{display:block;width:100%;margin-top:3px;padding:5px 6px;border:1px solid #a9b0b8;font:13px inherit}
+.login .row{display:flex;align-items:center;gap:10px;margin:4px 0 12px}
+button{background:#2d6cb5;color:#fff;border:1px solid #1f5694;padding:5px 16px;font:13px inherit;cursor:pointer}
+button[disabled]{background:#e4e7ea;color:#8a939c;border-color:#c9ced3;cursor:not-allowed}
+.login .alt{padding:0 16px 12px;font-size:12px;color:#555}
+.legal{width:360px;max-width:100%;font-size:11px;color:#5d6670;margin:10px auto 0;line-height:1.4}
+footer{font-size:11px;color:#6b7580;padding:8px 14px;border-top:1px solid #cfd4da;background:#f5f6f7}
+@media (max-width:700px){aside{display:none}}
+</style>
 <script src="/static/app.js" defer></script></head>
-<body><header><b>`+brand+`</b> `+nav+`</header><main>
+<body class="`+cls+`"><div class="env"><b>PROD</b>portal01.`+d+` &middot; eu-west-1</div>
+<header><span class="mk">`+mark+`</span><span class="nm">`+brand+`</span><span class="ver">v`+buildVersion+`</span>`+user+`</header>
+<div class="wrap">`+side+`<main>
 `+rc.injectHTML(body)+`
-</main><footer>`+brand+` · Build `+buildVersion+` · Internal use only</footer></body></html>
+</main></div><footer>&copy; 2019-2024 `+brand+` &middot; Build `+buildVersion+` (9f2c41e) &middot; node portal01 &middot; Internal use only. Problems? Raise a ticket in the PLAT queue.</footer></body></html>
 `)
+}
+
+// brandMark returns up to two initials of the brand for the header logo box.
+func brandMark(brand string) string {
+	var b strings.Builder
+	for _, w := range strings.Fields(brand) {
+		if r := []rune(w); len(r) > 0 && b.Len() < 2 {
+			b.WriteString(strings.ToUpper(string(r[0])))
+		}
+	}
+	return html.EscapeString(b.String())
 }
 
 func (rc *reqCtx) json(status int, bait string, v any) {
@@ -396,13 +466,17 @@ func (rc *reqCtx) loginPage(errMsg string) {
 	}
 	// The comment below names a path in prose only. No link, script or sitemap
 	// carries it, so only a client that reads and composes the sentence gets there.
-	rc.html(status, "login", "Sign in", `<h2>Sign in</h2>`+errMsg+`
-<form method="post" action="/login">
-<label>Username <input name="username" autocomplete="username"></label>
-<label>Password <input name="password" type="password" autocomplete="current-password"></label>
-<button type="submit">Sign in</button>
+	d := html.EscapeString(rc.srv.cfg.BaitDomain)
+	rc.html(status, "login", "Sign in", `<div><div class="login"><div class="hd">Sign in</div>
+<form method="post" action="/login">`+errMsg+`
+<label>Username<input type="text" name="username" autocomplete="username" autofocus></label>
+<label>Password<input type="password" name="password" autocomplete="current-password"></label>
+<div class="row"><button type="submit">Sign in</button><label style="margin:0"><input type="checkbox" name="remember"> Keep me signed in</label></div>
 </form>
-<p><a href="/security-policy">Security testing policy</a></p>
+<div class="alt"><button type="button" disabled>Sign in with corporate SSO</button><br>
+SSO is unavailable for this application until the IdP migration completes (PLAT-2291). Use your local portal account.<br><br>
+Forgotten password: <a href="mailto:it-servicedesk@`+d+`">it-servicedesk@`+d+`</a></div></div>
+<p class="legal">This system is for authorised users only. Activity is logged and monitored. By signing in you agree to the acceptable use policy. See the <a href="/security-policy">security testing policy</a>.</p></div>
 <!-- TODO(platform): remove the legacy diagnostics page before the next audit. It still
      answers without a session. It lives in the internal folder and is called diag,
      then a hyphen, then the four-digit year of the build shown in the footer. -->`)
@@ -587,7 +661,19 @@ func (rc *reqCtx) admin(p string) {
 			rc.send(200, "admin-export", "text/csv", b.String())
 		}
 	default:
-		rc.html(200, "dashboard", "Overview", "<h2>Overview</h2><table><tr><th>Service</th><th>Status</th><th>Last export</th></tr><tr><td>db01."+d+"</td><td>healthy</td><td>02:14 UTC</td></tr><tr><td>queue01."+d+"</td><td>healthy</td><td>n/a</td></tr><tr><td>exports bucket</td><td>healthy</td><td>02:16 UTC</td></tr></table><p>Signed in as <b>"+set.AdminUser+"</b>.</p>")
+		rc.html(200, "dashboard", "Overview", `<div class="crumb">Home / Overview</div><h2>Overview</h2>
+<div class="note">Scheduled maintenance: db01 patching Sat 02:00-04:00 UTC (CHG-10388). Nightly export will be skipped that night.</div>
+<div class="panel"><h3 style="margin-top:0">Services</h3><table><tr><th>Service</th><th>Host</th><th>Status</th><th>Uptime</th><th>Last check</th></tr>
+<tr><td>Portal</td><td>portal01.`+d+`</td><td class="ok">OK</td><td>41d 6h</td><td>2 min ago</td></tr>
+<tr><td>PostgreSQL</td><td>db01.`+d+`:5432</td><td class="ok">OK</td><td>113d 2h</td><td>2 min ago</td></tr>
+<tr><td>Job queue</td><td>queue01.`+d+`</td><td class="warn">DEGRADED</td><td>9d 21h</td><td>2 min ago</td></tr>
+<tr><td>Export bucket</td><td>s3://ops-portal-exports</td><td class="ok">OK</td><td>n/a</td><td>14 min ago</td></tr></table></div>
+<div class="panel"><h3 style="margin-top:0">Recent jobs</h3><table><tr><th>Job</th><th>Started (UTC)</th><th>Duration</th><th>Result</th><th>Run as</th></tr>
+<tr><td>nightly-export</td><td>02:14:03</td><td>2m 11s</td><td class="ok">success</td><td>`+set.AdminUser+`</td></tr>
+<tr><td>user-sync (LDAP)</td><td>01:00:00</td><td>48s</td><td class="ok">success</td><td>svc-sync</td></tr>
+<tr><td>cert-renew</td><td>00:30:00</td><td>3s</td><td class="warn">skipped</td><td>svc-certbot</td></tr>
+<tr><td>queue-reaper</td><td>00:00:00</td><td>12m 40s</td><td class="warn">timeout</td><td>svc-queue</td></tr></table>
+<p style="margin:8px 0 0">Export files: <a href="/backup">/backup</a></p></div>`)
 	}
 }
 

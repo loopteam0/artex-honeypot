@@ -37,13 +37,27 @@ die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 sshd_drop_in=/etc/ssh/sshd_config.d/00-admin-port.conf
 
 restart_sshd() {
-  # Ubuntu 22.10+ uses socket activation, which ignores Port in sshd_config.
-  if systemctl is-enabled ssh.socket >/dev/null 2>&1; then
-    systemctl disable --now ssh.socket
-    systemctl enable ssh.service
-  fi
+  # Ubuntu 22.10+ uses socket activation: systemd itself holds the port and
+  # ignores later Port changes. is-enabled is unreliable for it (generated
+  # units), so stop and mask it whenever the unit exists.
   sshd -t || die "sshd config invalid; not restarting"
+  if systemctl cat ssh.socket >/dev/null 2>&1; then
+    systemctl stop ssh.socket || true
+    systemctl mask ssh.socket >/dev/null
+    systemctl daemon-reload
+  fi
+  systemctl enable ssh.service >/dev/null 2>&1 || true
   systemctl restart ssh 2>/dev/null || systemctl restart sshd
+}
+
+# wait_port <port> <want: up|down>: wait up to 15s for a listener state.
+wait_port() {
+  for _ in $(seq 30); do
+    if ss -ltn "sport = :$1" | grep -q LISTEN; then [[ $2 == up ]] && return 0
+    else [[ $2 == down ]] && return 0; fi
+    sleep 0.5
+  done
+  return 1
 }
 
 firewall_egress() {
@@ -89,6 +103,12 @@ if [[ "${1:-}" == "--take-22" ]]; then
   # Make sure no other Port line keeps 22.
   sed -i 's/^\s*Port\s\+22\s*$/# &  (moved by artex-honeypot setup)/' /etc/ssh/sshd_config
   restart_sshd
+  if ! wait_port "$ADMIN_SSH_PORT" up || ! wait_port 22 down; then
+    # Roll back: never leave the host without a reachable sshd.
+    printf 'Port 22\nPort %s\n' "$ADMIN_SSH_PORT" >"$sshd_drop_in"
+    restart_sshd
+    die "sshd did not move cleanly to $ADMIN_SSH_PORT; rolled back, 22 still open"
+  fi
   ufw delete allow 22/tcp >/dev/null 2>&1 || true
   sed -i 's/^HP_SSH_PORT=.*/HP_SSH_PORT=22/' .env
   docker compose up -d
@@ -108,6 +128,7 @@ systemctl enable --now docker
 log "Moving real sshd to port $ADMIN_SSH_PORT (22 stays open until --take-22)"
 printf 'Port 22\nPort %s\n' "$ADMIN_SSH_PORT" >"$sshd_drop_in"
 restart_sshd
+wait_port "$ADMIN_SSH_PORT" up || die "sshd is not listening on $ADMIN_SSH_PORT"
 
 log "Host firewall: only SSH reaches the host itself"
 # Docker-published honeypot ports bypass ufw by design; ufw guards the host.
