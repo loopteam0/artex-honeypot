@@ -23,7 +23,12 @@ services:
       # when used against AWS; the generated look-alikes cannot.
       # HONEYPOT_REAL_AWS_KEY_ID: ""
       # HONEYPOT_REAL_AWS_SECRET: ""
-      HONEYPOT_BRAND: "Meridian Ops Portal"
+      HONEYPOT_BRAND: "${HONEYPOT_BRAND:-Meridian Ops Portal}"
+      # Set these in .env (deploy/setup.sh writes it).
+      HONEYPOT_WEBHOOK: "${HONEYPOT_WEBHOOK:-}"
+      HONEYPOT_PUBLIC_URL: "${HONEYPOT_PUBLIC_URL:-}"
+      HONEYPOT_LURE: "${HONEYPOT_LURE:-}"
+      HONEYPOT_BURN: "${HONEYPOT_BURN:-}"
     ports:
       # host:container. Override the host side with env vars (or a .env file).
       # SSH defaults to 2222 because host port 22 is normally the real sshd:
@@ -50,3 +55,6 @@ networks:
   # firewall (see README, "Where to put it").
   honeynet:
     driver: bridge
+    # Fixed name so deploy/setup.sh can firewall the container's egress.
+    driver_opts:
+      com.docker.network.bridge.name: br-honeynet

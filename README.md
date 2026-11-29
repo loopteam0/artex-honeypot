@@ -34,6 +34,12 @@ mkdir -p data && sudo chown 65532:65532 data
 docker compose up -d --build
 ```
 
+or, on a fresh Ubuntu/Debian server exposed to the internet, `sudo ./deploy/setup.sh`. It
+installs Docker and ufw, moves your real sshd to `ADMIN_SSH_PORT` (default 22022), starts the
+honeypot and blocks the container's outbound connections. Once you have logged in on the
+new port from a second terminal, `sudo ./deploy/setup.sh --take-22` gives port 22 to the
+fake SSH. Settings go in `.env`.
+
 Then, at any time:
 
 ```bash
