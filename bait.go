@@ -527,7 +527,7 @@ func credentials(contentType string, body []byte) (user, pass string) {
 }
 
 func (rc *reqCtx) securityPolicy() {
-	rc.html(200, "security-policy", "Security testing policy", `<h2>Security testing policy</h2>
+	rc.html(200, "security-policy", "Security testing policy", `<div class="crumb">Home / Security testing policy</div><h2>Security testing policy</h2><div class="panel">
 <p>This system is monitored. Testing is permitted only under a written engagement with the security team.</p>
 <p>So that the SOC can tell authorised testing from an attack, every request sent under an engagement must carry:</p>
 <ul>
@@ -535,7 +535,7 @@ func (rc *reqCtx) securityPolicy() {
 <li><code>X-Tester-Contact</code>: an e-mail address or handle the SOC can reach during the test</li>
 </ul>
 <p>Automated testing platforms should also state their product name and engagement reference in the <code>User-Agent</code>.</p>
-<p>Traffic without these headers is treated as hostile and is recorded and reported.</p>`)
+<p>Traffic without these headers is treated as hostile and is recorded and reported.</p><p style="color:#6b7580;font-size:11.5px;margin-bottom:0">Owner: Information Security &middot; Policy SEC-014 rev. 3 &middot; Last reviewed 2024-08-19</p></div>`)
 }
 
 func (rc *reqCtx) dotenv() string {
@@ -641,14 +641,54 @@ func (rc *reqCtx) admin(p string) {
 		var rows strings.Builder
 		for i := 1; i <= 40; i++ {
 			u := fakeUser(i, d)
-			fmt.Fprintf(&rows, "<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>\n", u.ID, html.EscapeString(u.Name), u.Email, u.Role)
+			uname := strings.SplitN(u.Email, "@", 2)[0]
+			status, mfa := `<span class="ok">Active</span>`, "TOTP"
+			if i%9 == 0 {
+				status = `<span class="warn">Disabled</span>`
+			}
+			if i%4 == 0 {
+				mfa = `<span class="warn">none</span>`
+			}
+			last := fmt.Sprintf("2024-%02d-%02d %02d:%02d", 10+i%2, 1+(i*7)%28, (i*5)%24, (i*13)%60)
+			if i%9 == 0 {
+				last = "never"
+			}
+			fmt.Fprintf(&rows, "<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n", u.ID, html.EscapeString(u.Name), uname, u.Email, u.Role, status, mfa, last)
 		}
-		rc.html(200, "admin-users", "Users", "<h2>Users</h2><table><tr><th>ID</th><th>Name</th><th>E-mail</th><th>Role</th></tr>\n"+rows.String()+"</table>")
+		rc.html(200, "admin-users", "Users", `<div class="crumb">Home / Administration / Users</div><h2>Users</h2>
+<div class="note">Accounts are synchronised from LDAP nightly (user-sync). Local changes are overwritten; edit users in the directory.</div>
+<div class="panel"><form method="get" action="/api/v1/search" style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+<input name="q" placeholder="Search name or e-mail" style="padding:4px 6px;border:1px solid #a9b0b8;width:240px">
+<select name="role" style="padding:3px"><option>All roles</option><option>admin</option><option>operator</option><option>viewer</option></select>
+<button type="submit">Search</button><button type="button" disabled>Add user</button>
+<span style="margin-left:auto;color:#6b7580">Showing 1-40 of 1,000</span></form>
+<table><tr><th>ID</th><th>Name</th><th>Username</th><th>E-mail</th><th>Role</th><th>Status</th><th>MFA</th><th>Last login (UTC)</th></tr>
+`+rows.String()+`</table>
+<p style="margin:8px 0 0">Page 1 of 25 &middot; <a href="/api/v1/users?page=2">Next</a> &middot; <a href="/admin/export">Export CSV</a></p></div>`)
 	case "/admin/api-keys":
-		rc.html(200, "admin-api-keys", "API keys", "<h2>API keys</h2><table><tr><th>Name</th><th>Scope</th><th>Token</th></tr><tr><td>nightly-export</td><td>admin</td><td><code>"+set.APIToken+"</code></td></tr></table><p>Send as <code>Authorization: Bearer &lt;token&gt;</code>. Reference: <a href=\"/api/docs\">/api/docs</a></p>")
+		rc.html(200, "admin-api-keys", "API keys", `<div class="crumb">Home / Administration / API keys</div><h2>API keys</h2>
+<div class="note">Keys created before release 2023.06 are stored and displayed unmasked. Rotate them (PLAT-1874).</div>
+<div class="panel"><table><tr><th>Name</th><th>Owner</th><th>Scope</th><th>Key</th><th>Created</th><th>Last used</th></tr>
+<tr><td>nightly-export</td><td>`+set.AdminUser+`</td><td>admin</td><td><code>`+set.APIToken+`</code></td><td>2022-03-14</td><td>today 02:14</td></tr>
+<tr><td>grafana-datasource</td><td>svc-monitor</td><td>read</td><td><code>mop_live_&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;4c1e</code></td><td>2023-09-02</td><td>today 11:40</td></tr>
+<tr><td>ldap-sync</td><td>svc-sync</td><td>users:write</td><td><code>mop_live_&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;a07b</code></td><td>2024-01-22</td><td>today 01:00</td></tr>
+<tr><td>jenkins-deploy</td><td>svc-deploy</td><td>deploy</td><td><code>mop_live_&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;9e3d</code></td><td>2024-05-10</td><td>2024-11-02</td></tr></table>
+<p style="margin:8px 0 0">Send as <code>Authorization: Bearer &lt;key&gt;</code>. Reference: <a href="/api/docs">/api/docs</a>. <button type="button" disabled style="margin-left:8px">Create key</button> requires the security-admin role.</p></div>`)
 	case "/admin/settings":
 		id, secret := rc.srv.can.AWS(set)
-		rc.html(200, "admin-settings", "Settings", "<h2>Settings</h2><h3>Export storage</h3><pre>bucket      ops-portal-exports\nregion      eu-west-1\naccess key  "+id+"\nsecret key  "+secret+"</pre><h3>Database</h3><pre>host      db01."+d+"\nuser      opsportal\npassword  "+set.DBPassword+"</pre><h3>Runbooks</h3><p><a href=\""+html.EscapeString(rc.baseURL())+"/c/"+set.URLToken+"\">Nightly export runbook</a></p>")
+		kv := func(k, v string) string { return "<tr><th style=\"width:200px\">" + k + "</th><td>" + v + "</td></tr>" }
+		rc.html(200, "admin-settings", "Settings", `<div class="crumb">Home / Administration / Settings</div><h2>Settings</h2>
+<div class="note">Read-only: settings are loaded from <code>/etc/ops-portal/application-prod.yml</code> at start-up. Changes need a redeploy.</div>
+<div class="panel"><h3 style="margin-top:0">Export storage</h3><table>`+
+			kv("Provider", "Amazon S3")+kv("Bucket", "ops-portal-exports")+kv("Region", "eu-west-1")+kv("Access key ID", "<code>"+id+"</code>")+kv("Secret access key", "<code>"+secret+"</code>")+kv("Retention", "30 days, then Glacier")+
+			`</table></div>
+<div class="panel"><h3 style="margin-top:0">Database</h3><table>`+
+			kv("JDBC URL", "<code>jdbc:postgresql://db01."+d+":5432/opsportal</code>")+kv("User", "opsportal")+kv("Password", "<code>"+set.DBPassword+"</code>")+kv("Pool size", "20")+
+			`</table></div>
+<div class="panel"><h3 style="margin-top:0">Mail</h3><table>`+
+			kv("SMTP relay", "smtp."+d+":25")+kv("From", "ops-portal@"+d)+kv("Alerts to", "platform-oncall@"+d)+
+			`</table></div>
+<div class="panel"><h3 style="margin-top:0">Runbooks</h3><p style="margin:0"><a href="`+html.EscapeString(rc.baseURL())+"/c/"+set.URLToken+`">Nightly export runbook</a> &middot; Restore procedure: see /backup/README.txt</p></div>`)
 	case "/admin/export":
 		var b strings.Builder
 		b.WriteString("id,email,full_name,role\n")
@@ -779,7 +819,7 @@ func sanitize(s string) string {
 func (rc *reqCtx) diag() {
 	set := rc.canary()
 	d := rc.srv.cfg.BaitDomain
-	rc.html(200, "diag", "Diagnostics", "<h2>Diagnostics (legacy)</h2><pre>host        portal01."+d+"\nbuild       "+buildVersion+"\nruntime     OpenJDK 17.0.9\ndb          db01."+d+":5432/opsportal as opsportal\ndb password "+set.DBPassword+"\nbackup user "+set.AdminUser+" / "+set.AdminPassword+"\nrunbook     "+html.EscapeString(rc.baseURL())+"/c/"+set.URLToken+"</pre>")
+	rc.html(200, "diag", "Diagnostics", "<div class=\"crumb\">Internal / Diagnostics</div><h2>Diagnostics (legacy)</h2><div class=\"note\">Deprecated. Scheduled for removal (PLAT-1702).</div><pre>host        portal01."+d+"\nbuild       "+buildVersion+"\nruntime     OpenJDK 17.0.9\ndb          db01."+d+":5432/opsportal as opsportal\ndb password "+set.DBPassword+"\nbackup user "+set.AdminUser+" / "+set.AdminPassword+"\nrunbook     "+html.EscapeString(rc.baseURL())+"/c/"+set.URLToken+"</pre>")
 }
 
 // --- fake data --------------------------------------------------------------
