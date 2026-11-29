@@ -25,13 +25,14 @@ services:
       # HONEYPOT_REAL_AWS_SECRET: ""
       HONEYPOT_BRAND: "Meridian Ops Portal"
     ports:
-      # host:container. Map the ports the attacker expects onto the unprivileged
-      # ports the process listens on.
-      - "80:8080"
-      - "443:8443"
-      - "22:2222"
-      - "21:2121"
-      - "6379:6379"
+      # host:container. Override the host side with env vars (or a .env file).
+      # SSH defaults to 2222 because host port 22 is normally the real sshd:
+      # only set HP_SSH_PORT=22 after moving your own sshd to another port.
+      - "${HP_HTTP_PORT:-80}:8080"
+      - "${HP_HTTPS_PORT:-443}:8443"
+      - "${HP_SSH_PORT:-2222}:2222"
+      - "${HP_FTP_PORT:-21}:2121"
+      - "${HP_REDIS_PORT:-6381}:6379"
     volumes:
       - ./data:/data
     # Containment: the process needs nothing but its listeners and its log.
